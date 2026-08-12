@@ -1,0 +1,93 @@
+name: taskmaster
+
+services:
+  api:
+    build:
+      context: .
+    restart: unless-stopped
+    ports:
+      - "${HTTP_PORT:-8080}:8080"
+    environment:
+      HTTP_ADDR: ":8080"
+      MYSQL_HOST: mysql
+      MYSQL_PORT: "3306"
+      MYSQL_USER: "${MYSQL_USER:-tasks}"
+      MYSQL_PASSWORD: "${MYSQL_PASSWORD:-tasks}"
+      MYSQL_DATABASE: "${MYSQL_DATABASE:-tasks}"
+      VALKEY_HOST: valkey
+      VALKEY_PORT: "6379"
+      JWT_SECRET: "${JWT_SECRET:?JWT_SECRET is required, see .env.example}"
+      JWT_TTL: "${JWT_TTL:-24h}"
+      CACHE_TASKS_TTL: "${CACHE_TASKS_TTL:-5m}"
+      RATE_LIMIT_ENABLED: "${RATE_LIMIT_ENABLED:-true}"
+      RATE_LIMIT_REQUESTS: "${RATE_LIMIT_REQUESTS:-120}"
+      RATE_LIMIT_WINDOW: "${RATE_LIMIT_WINDOW:-1m}"
+      LOG_LEVEL: "${LOG_LEVEL:-info}"
+      GIN_MODE: "${GIN_MODE:-release}"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      valkey:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8080/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+
+  migrate:
+    image: migrate/migrate:v4.19.1
+    restart: "no"
+    volumes:
+      - ./migrations:/migrations:ro
+    command:
+      - "-path=/migrations"
+      - "-database=mysql://${MYSQL_USER:-tasks}:${MYSQL_PASSWORD:-tasks}@tcp(mysql:3306)/${MYSQL_DATABASE:-tasks}?multiStatements=true"
+      - "up"
+    depends_on:
+      mysql:
+        condition: service_healthy
+
+  mysql:
+    image: mysql:8.4
+    restart: unless-stopped
+    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
+    ports:
+      - "${MYSQL_PORT:-3306}:3306"
+    environment:
+      MYSQL_ROOT_PASSWORD: "${MYSQL_ROOT_PASSWORD:-root}"
+      MYSQL_DATABASE: "${MYSQL_DATABASE:-tasks}"
+      MYSQL_USER: "${MYSQL_USER:-tasks}"
+      MYSQL_PASSWORD: "${MYSQL_PASSWORD:-tasks}"
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "mysqladmin",
+          "ping",
+          "-h",
+          "127.0.0.1",
+          "-p${MYSQL_ROOT_PASSWORD:-root}",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
+
+  valkey:
+    image: valkey/valkey:8-alpine
+    restart: unless-stopped
+    command: ["valkey-server", "--save", "", "--appendonly", "no"]
+    ports:
+      - "${VALKEY_PORT:-6379}:6379"
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  mysql-data:

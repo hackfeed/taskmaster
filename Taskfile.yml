@@ -1,0 +1,177 @@
+version: "3"
+
+vars:
+  # DSN for the golang-migrate CLI (mysql:// URL form), pointing at the compose
+  # MySQL published on the host.
+  MIGRATE_DSN: '{{.MIGRATE_DSN | default "mysql://tasks:tasks@tcp(127.0.0.1:3306)/tasks?multiStatements=true"}}'
+  # golang-migrate CLI, pinned to the same version as the compose `migrate`
+  # service. Run with `go run pkg@version` on purpose: as a tool directive it
+  # would drag every database driver it supports (postgres, mongo, aws, azure)
+  # into go.sum.
+  MIGRATE_VERSION: v4.19.1
+  MIGRATE: go run -tags mysql github.com/golang-migrate/migrate/v4/cmd/migrate@{{.MIGRATE_VERSION}}
+  # DSN used by the integration tests. Points at the compose MySQL published on
+  # the host; override with `TEST_MYSQL_DSN=... task test:integration`.
+  TEST_MIGRATE_DSN: '{{.TEST_MIGRATE_DSN | default "mysql://tasks:tasks@tcp(127.0.0.1:3306)/tasks_test?multiStatements=true"}}'
+  TEST_MYSQL_DSN: '{{.TEST_MYSQL_DSN | default "tasks:tasks@tcp(127.0.0.1:3306)/tasks_test?parseTime=true&multiStatements=true&charset=utf8mb4"}}'
+  MYSQL_ROOT_PASSWORD: '{{.MYSQL_ROOT_PASSWORD | default "root"}}'
+
+tasks:
+  default:
+    desc: List the available tasks
+    cmds:
+      - task --list
+    silent: true
+
+  up:
+    desc: Start the API, MySQL and Valkey in Docker
+    cmds:
+      - docker compose up -d --build
+
+  down:
+    desc: Stop everything (keeps the MySQL volume)
+    cmds:
+      - docker compose down
+
+  clean:
+    desc: Stop everything and drop the MySQL volume
+    cmds:
+      - docker compose down -v
+
+  logs:
+    desc: Tail the API logs
+    cmds:
+      - docker compose logs -f api
+
+  deps:up:
+    desc: Start only MySQL and Valkey (for running the service or tests on the host)
+    cmds:
+      - docker compose up -d mysql valkey
+
+  build:
+    desc: Build the binary
+    cmds:
+      - go build -o bin/api ./cmd/api
+    sources:
+      - "**/*.go"
+    generates:
+      - bin/api
+
+  run:
+    desc: Run the service on the host against the compose dependencies
+    deps: [migrate:up]
+    env:
+      MYSQL_HOST: 127.0.0.1
+      VALKEY_HOST: 127.0.0.1
+      GIN_MODE: debug
+      LOG_LEVEL: debug
+    cmds:
+      - go run ./cmd/api
+
+  lint:
+    desc: Run golangci-lint
+    cmds:
+      - golangci-lint run ./...
+
+  lint:fix:
+    desc: Run golangci-lint with autofixes
+    cmds:
+      - golangci-lint run --fix ./...
+
+  migrate:create:
+    desc: 'Create a migration pair: task migrate:create -- add_task_labels'
+    cmds:
+      - "{{.MIGRATE}} create -ext sql -dir migrations {{.CLI_ARGS}}"
+
+  migrate:up:
+    desc: Apply pending migrations (the service never does this itself)
+    deps: [wait:mysql]
+    cmds:
+      - '{{.MIGRATE}} -path migrations -database "{{.MIGRATE_DSN}}" up'
+
+  migrate:down:
+    desc: Roll back the last migration
+    deps: [wait:mysql]
+    cmds:
+      - '{{.MIGRATE}} -path migrations -database "{{.MIGRATE_DSN}}" down 1'
+
+  migrate:version:
+    desc: Show the current schema version
+    deps: [wait:mysql]
+    cmds:
+      - '{{.MIGRATE}} -path migrations -database "{{.MIGRATE_DSN}}" version'
+
+  fmt:
+    desc: Format the code
+    cmds:
+      - gofmt -w cmd internal migrations test
+
+  vet:
+    desc: Run go vet
+    cmds:
+      - go vet ./...
+
+  docs:
+    desc: Regenerate the OpenAPI spec from the swaggo annotations
+    cmds:
+      - go tool swag fmt -g cmd/api/main.go
+      - go tool swag init -g cmd/api/main.go --parseInternal --output docs --outputTypes go,json,yaml
+    sources:
+      - cmd/api/main.go
+      - internal/httpapi/*.go
+      - internal/domain/*.go
+    generates:
+      - docs/docs.go
+      - docs/swagger.json
+      - docs/swagger.yaml
+
+  test:
+    desc: Run the unit tests
+    cmds:
+      - go test ./... -race
+
+  test:db:
+    desc: Create and migrate the test database
+    deps: [wait:mysql]
+    cmds:
+      - >-
+        docker compose exec -T mysql mysql -uroot -p{{.MYSQL_ROOT_PASSWORD}}
+        -e "CREATE DATABASE IF NOT EXISTS tasks_test CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+        GRANT ALL ON tasks_test.* TO 'tasks'@'%'; FLUSH PRIVILEGES;"
+      # The test database runs the very same migrations as production.
+      - '{{.MIGRATE}} -path migrations -database "{{.TEST_MIGRATE_DSN}}" up'
+
+  wait:mysql:
+    desc: Wait until the compose MySQL accepts connections
+    deps: [deps:up]
+    cmds:
+      - echo "waiting for mysql..."
+      - until docker compose exec -T mysql mysqladmin ping -h 127.0.0.1 -p{{.MYSQL_ROOT_PASSWORD}} --silent >/dev/null 2>&1; do sleep 1; done
+
+  test:integration:
+    desc: Run the integration test for the SQL report
+    deps: [test:db]
+    env:
+      TEST_MYSQL_DSN: "{{.TEST_MYSQL_DSN}}"
+    cmds:
+      - go test ./test/integration/... -v -count=1
+
+  test:all:
+    desc: Run every test, integration included
+    cmds:
+      - task: test
+      - task: test:integration
+
+  smoke:
+    desc: Run the end-to-end scenario against a running stack
+    cmds:
+      - ./scripts/smoke.sh
+
+  check:
+    desc: Format, lint, regenerate docs and run every test
+    cmds:
+      - task: fmt
+      - task: vet
+      - task: lint
+      - task: docs
+      - task: test:all

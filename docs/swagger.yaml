@@ -1,0 +1,1043 @@
+basePath: /
+definitions:
+  domain.AssigneeStat:
+    properties:
+      closed_tasks:
+        type: integer
+      email:
+        type: string
+      name:
+        type: string
+      user_id:
+        type: integer
+    type: object
+  domain.FieldChange:
+    properties:
+      new: {}
+      old: {}
+    type: object
+  domain.Role:
+    enum:
+    - owner
+    - admin
+    - member
+    type: string
+    x-enum-varnames:
+    - RoleOwner
+    - RoleAdmin
+    - RoleMember
+  domain.StatusCount:
+    properties:
+      count:
+        type: integer
+      status:
+        $ref: '#/definitions/domain.TaskStatus'
+    type: object
+  domain.Task:
+    properties:
+      assignee_id:
+        type: integer
+      closed_at:
+        type: string
+      created_at:
+        type: string
+      created_by:
+        type: integer
+      description:
+        type: string
+      id:
+        type: integer
+      status:
+        $ref: '#/definitions/domain.TaskStatus'
+      team_id:
+        type: integer
+      title:
+        type: string
+      updated_at:
+        type: string
+      version:
+        type: integer
+    type: object
+  domain.TaskComment:
+    properties:
+      content:
+        type: string
+      created_at:
+        type: string
+      id:
+        type: integer
+      task_id:
+        type: integer
+      user_id:
+        type: integer
+    type: object
+  domain.TaskCommentCount:
+    properties:
+      comments:
+        type: integer
+      task_id:
+        type: integer
+      title:
+        type: string
+    type: object
+  domain.TaskHistory:
+    properties:
+      changed_by:
+        type: integer
+      changes:
+        additionalProperties:
+          $ref: '#/definitions/domain.FieldChange'
+        type: object
+      created_at:
+        type: string
+      id:
+        type: integer
+      task_id:
+        type: integer
+    type: object
+  domain.TaskPage:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/domain.Task'
+        type: array
+      limit:
+        type: integer
+      offset:
+        type: integer
+      total:
+        type: integer
+    type: object
+  domain.TaskStatus:
+    enum:
+    - todo
+    - in_progress
+    - done
+    type: string
+    x-enum-varnames:
+    - StatusTodo
+    - StatusInProgress
+    - StatusDone
+  domain.Team:
+    properties:
+      created_at:
+        type: string
+      created_by:
+        type: integer
+      id:
+        type: integer
+      name:
+        type: string
+      role:
+        allOf:
+        - $ref: '#/definitions/domain.Role'
+        description: Role of the requesting user, filled in by listing queries.
+    type: object
+  domain.TeamMember:
+    properties:
+      created_at:
+        type: string
+      role:
+        $ref: '#/definitions/domain.Role'
+      team_id:
+        type: integer
+      user_id:
+        type: integer
+    type: object
+  domain.TeamStats:
+    properties:
+      avg_close_hours:
+        type: number
+      avg_close_seconds:
+        type: number
+      closed_tasks_total:
+        type: integer
+      comments_by_task:
+        items:
+          $ref: '#/definitions/domain.TaskCommentCount'
+        type: array
+      comments_total:
+        type: integer
+      generated_at:
+        type: string
+      tasks_by_status:
+        items:
+          $ref: '#/definitions/domain.StatusCount'
+        type: array
+      tasks_total:
+        type: integer
+      team_id:
+        type: integer
+      top_assignees_last_30d:
+        items:
+          $ref: '#/definitions/domain.AssigneeStat'
+        type: array
+    type: object
+  domain.User:
+    properties:
+      created_at:
+        type: string
+      email:
+        type: string
+      id:
+        type: integer
+      name:
+        type: string
+    type: object
+  httpapi.ChangeRoleRequest:
+    properties:
+      role:
+        allOf:
+        - $ref: '#/definitions/domain.Role'
+        enum:
+        - admin
+        - member
+        example: admin
+    required:
+    - role
+    type: object
+  httpapi.CommentRequest:
+    properties:
+      content:
+        example: Deployed to staging
+        type: string
+    required:
+    - content
+    type: object
+  httpapi.CommentsResponse:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/domain.TaskComment'
+        type: array
+    type: object
+  httpapi.CreateTaskRequest:
+    properties:
+      assignee_id:
+        example: 5
+        type: integer
+      description:
+        example: SQL analytics endpoint
+        type: string
+      status:
+        allOf:
+        - $ref: '#/definitions/domain.TaskStatus'
+        enum:
+        - todo
+        - in_progress
+        - done
+        example: todo
+      team_id:
+        example: 1
+        type: integer
+      title:
+        example: Ship the report
+        type: string
+    required:
+    - team_id
+    - title
+    type: object
+  httpapi.CreateTeamRequest:
+    properties:
+      name:
+        example: Platform
+        type: string
+    required:
+    - name
+    type: object
+  httpapi.ErrorBody:
+    properties:
+      error:
+        $ref: '#/definitions/httpapi.ErrorDetail'
+    type: object
+  httpapi.ErrorDetail:
+    properties:
+      code:
+        enum:
+        - invalid_request
+        - unauthorized
+        - forbidden
+        - not_found
+        - already_exists
+        - version_conflict
+        - rate_limited
+        - internal_error
+        example: invalid_request
+        type: string
+      field:
+        example: title
+        type: string
+      message:
+        example: is required
+        type: string
+    type: object
+  httpapi.HealthResponse:
+    properties:
+      error:
+        type: string
+      status:
+        example: ok
+        type: string
+    type: object
+  httpapi.HistoryResponse:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/domain.TaskHistory'
+        type: array
+    type: object
+  httpapi.InviteRequest:
+    properties:
+      email:
+        example: dev@example.com
+        type: string
+      role:
+        allOf:
+        - $ref: '#/definitions/domain.Role'
+        enum:
+        - admin
+        - member
+        example: member
+      user_id:
+        example: 5
+        type: integer
+    type: object
+  httpapi.LoginRequest:
+    properties:
+      email:
+        example: owner@example.com
+        type: string
+      password:
+        example: super-secret
+        type: string
+    required:
+    - email
+    - password
+    type: object
+  httpapi.LoginResponse:
+    properties:
+      expires_at:
+        type: string
+      token:
+        type: string
+      token_type:
+        example: Bearer
+        type: string
+      user:
+        $ref: '#/definitions/domain.User'
+    type: object
+  httpapi.MembersResponse:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/domain.TeamMember'
+        type: array
+    type: object
+  httpapi.RegisterRequest:
+    properties:
+      email:
+        example: owner@example.com
+        type: string
+      name:
+        example: Olivia Owner
+        type: string
+      password:
+        example: super-secret
+        type: string
+    required:
+    - email
+    - name
+    - password
+    type: object
+  httpapi.TeamsResponse:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/domain.Team'
+        type: array
+    type: object
+  httpapi.UpdateTaskRequest:
+    properties:
+      assignee_id:
+        description: AssigneeID is the new assignee; 0 removes the current one.
+        example: 5
+        type: integer
+      description:
+        example: SQL analytics endpoint
+        type: string
+      status:
+        allOf:
+        - $ref: '#/definitions/domain.TaskStatus'
+        enum:
+        - todo
+        - in_progress
+        - done
+        example: done
+      title:
+        example: Ship the SQL report
+        type: string
+      version:
+        description: |-
+          Version the client last read. When it no longer matches, the request is
+          rejected with 409 instead of overwriting a concurrent change.
+        example: 1
+        type: integer
+    type: object
+host: localhost:8080
+info:
+  contact:
+    name: Taskmaster
+  description: |-
+    REST API for managing tasks inside teams: role based access control, task history, cached listings and a single-query analytics report.
+
+    All endpoints except `/api/v1/register`, `/api/v1/login`, `/health` and this page require a bearer JWT obtained from `/api/v1/login`.
+
+    **Roles.** `owner` — everything inside the team: invite members, change roles, edit any task, read analytics. `admin` — invite members, edit any task, read analytics, but cannot touch the owner's role. `member` — read the team, its tasks, history and comments, create tasks, and edit only the tasks they created (fully) or are assigned to (status only).
+
+    **Errors.** Every error uses the same envelope: `{"error": {"code": "forbidden", "message": "...", "field": "assignee_id"}}`. Resources of other teams answer `404 not_found` instead of `403`, so their existence cannot be probed.
+  license:
+    name: MIT
+  title: Taskmaster API
+  version: "1.0"
+paths:
+  /api/v1/login:
+    post:
+      consumes:
+      - application/json
+      description: Unknown email and wrong password answer alike, so the endpoint
+        cannot be used to enumerate users.
+      parameters:
+      - description: Credentials
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/httpapi.LoginRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/httpapi.LoginResponse'
+        "400":
+          description: Invalid payload
+          schema:
+            $ref: '#/definitions/httpapi.ErrorBody'
+        "401":
+          description: Invalid credentials
+          schema:
+            $ref: '#/definitions/httpapi.ErrorBody'
+        "429":
+          description: Rate limit exceeded
+          schema:
+            $ref: '#/definitions/httpapi.ErrorBody'
+      summary: Exchange credentials for a JWT
+      tags:
+      - auth
+  /api/v1/me:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/domain.User'
+        "401":
+          description: Missing or invalid token
+          schema:
+            $ref: '#/definitions/httpapi.ErrorBody'
+      security:
+      - BearerAuth: []
+      summary: Current user
+      tags:
+      - auth
+  /api/v1/register:
+    post:
+      consumes:
+      - application/json
+      description: Creates a user account. Emails are unique and case insensitive.
+      parameters:
+      - description: Credentials
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/httpapi.RegisterRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/domain.User'
+        "400":
+          description: Invalid payload
+          schema:
+            $ref: '#/definitions/httpapi.ErrorBody'
+        "409":
+          description: Email is already registered
+          schema:
+            $ref: '#/definitions/httpapi.ErrorBody'
+        "429":
+          description: Rate limit exceeded
+          schema:
+            $ref: '#/definitions/httpapi.ErrorBody'
+      summary: Register a user
+      tags:
+      - auth
+  /api/v1/tasks:
+    get:
+      description: Requires `team_id` and membership in that team. Responses are cached
+        in Valkey for 5 minutes per team and filter combination, and invalidated on
+        any task change in the team.
+      parameters:
+      - description: Team id
+        in: query
+        name: team_id
+        required: true
+        type: integer
+      - description: Filter by status
+        enum:
+        - todo
+        - in_progress
+        - done
+        in: query
+        name: status
+        type: string
+      - description: Filter by assignee
+        in: query
+        name: assignee_id
+        type: integer
+      - description: Page size, 20 by default, 100 at most
+        in: query
+        name: limit
+        type: integer
+      - description: Rows to skip
+        in: query
+        name: offset
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/domain.TaskPage'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpapi.ErrorBody'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httpapi.ErrorBody'
+        "404":
+          description: Unknown team, or the caller is not a member
+          schema:
+            $ref: '#/definitions/httpapi.ErrorBody'
+      security:
+      - BearerAuth: []
+      summary: List team tasks
+      tags:
+      - tasks
+    post:
+      consumes:
+      - application/json
+      description: Any member of the team may create a task in it. The task and its
+        first history entry are written in one transaction.
+      parameters:
+      - description: Task
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/httpapi.CreateTaskRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/domain.Task'
+        "400":
+          description: Invalid payload, or an assignee from another team
+          schema:
+            $ref: '#/definitions/httpapi.ErrorBody'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httpapi.ErrorBody'
+        "404":
+          description: Unknown team, or the caller is not a member
+          schema:
+            $ref: '#/definitions/httpapi.ErrorBody'
+      security:
+      - BearerAuth: []
+      summary: Create a task
+      tags:
+      - tasks
+  /api/v1/tasks/{id}:
+    get:
+      parameters:
+      - description: Task id
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/domain.Task'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httpapi.ErrorBody'
+        "404":
+          description: Unknown task, or it belongs to another team
+          schema:
+            $ref: '#/definitions/httpapi.ErrorBody'
+      security:
+      - BearerAuth: []
+      summary: Get a task
+      tags:
+      - tasks
+    put:
+      consumes:
+      - application/json
+      description: |-
+        Only the fields present in the payload are touched; `assignee_id: null` unassigns the task.
+        Rights: owner, admin and the task author may change everything; the assignee may only change the status.
+        Concurrency: pass the `version` you last read. If the task changed in the meantime the request fails with 409 instead of overwriting the other change. The applied diff is written to the task history in the same transaction.
+      parameters:
+      - description: Task id
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: Fields to change
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/httpapi.UpdateTaskRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/domain.Task'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpapi.ErrorBody'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httpapi.ErrorBody'
+        "403":
+          description: The caller may not change these fields
+          schema:
+            $ref: '#/definitions/httpapi.ErrorBody'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpapi.ErrorBody'
+        "409":
+          description: Concurrent modification, reload and retry
+          schema:
+            $ref: '#/definitions/httpapi.ErrorBody'
+      security:
+      - BearerAuth: []
+      summary: Update a task
+      tags:
+      - tasks
+  /api/v1/tasks/{id}/comments:
+    get:
+      parameters:
+      - description: Task id
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: Page size, 20 by default, 100 at most
+        in: query
+        name: limit
+        type: integer
+      - description: Rows to skip
+        in: query
+        name: offset
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/httpapi.CommentsResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httpapi.ErrorBody'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpapi.ErrorBody'
+      security:
+      - BearerAuth: []
+      summary: List task comments
+      tags:
+      - tasks
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Task id
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: Comment
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/httpapi.CommentRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/domain.TaskComment'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpapi.ErrorBody'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httpapi.ErrorBody'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpapi.ErrorBody'
+      security:
+      - BearerAuth: []
+      summary: Comment on a task
+      tags:
+      - tasks
+  /api/v1/tasks/{id}/history:
+    get:
+      description: Every change records the old and the new value, its author and
+        its time. Available to the members of the task's team.
+      parameters:
+      - description: Task id
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: Page size, 20 by default, 100 at most
+        in: query
+        name: limit
+        type: integer
+      - description: Rows to skip
+        in: query
+        name: offset
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/httpapi.HistoryResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httpapi.ErrorBody'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpapi.ErrorBody'
+      security:
+      - BearerAuth: []
+      summary: Task change history
+      tags:
+      - tasks
+  /api/v1/teams:
+    get:
+      description: Only teams the caller belongs to, with their role in each of them.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/httpapi.TeamsResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httpapi.ErrorBody'
+      security:
+      - BearerAuth: []
+      summary: List the teams of the current user
+      tags:
+      - teams
+    post:
+      consumes:
+      - application/json
+      description: The caller becomes the team owner. The team row and the owner membership
+        are written in one transaction.
+      parameters:
+      - description: Team name
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/httpapi.CreateTeamRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/domain.Team'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpapi.ErrorBody'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httpapi.ErrorBody'
+      security:
+      - BearerAuth: []
+      summary: Create a team
+      tags:
+      - teams
+  /api/v1/teams/{id}:
+    get:
+      parameters:
+      - description: Team id
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/domain.Team'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httpapi.ErrorBody'
+        "404":
+          description: Unknown team, or the caller is not a member
+          schema:
+            $ref: '#/definitions/httpapi.ErrorBody'
+      security:
+      - BearerAuth: []
+      summary: Get one team
+      tags:
+      - teams
+  /api/v1/teams/{id}/invite:
+    post:
+      consumes:
+      - application/json
+      description: Owner and admin only. The invitee is identified by `user_id` or
+        `email`. The owner role is never granted this way.
+      parameters:
+      - description: Team id
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: Invitee and role
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/httpapi.InviteRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/domain.TeamMember'
+        "400":
+          description: Unknown user, or a role that cannot be granted
+          schema:
+            $ref: '#/definitions/httpapi.ErrorBody'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httpapi.ErrorBody'
+        "403":
+          description: The caller is a plain member
+          schema:
+            $ref: '#/definitions/httpapi.ErrorBody'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpapi.ErrorBody'
+        "409":
+          description: The user is already a member
+          schema:
+            $ref: '#/definitions/httpapi.ErrorBody'
+      security:
+      - BearerAuth: []
+      summary: Add a user to the team
+      tags:
+      - teams
+  /api/v1/teams/{id}/members:
+    get:
+      parameters:
+      - description: Team id
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/httpapi.MembersResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httpapi.ErrorBody'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpapi.ErrorBody'
+      security:
+      - BearerAuth: []
+      summary: List team members
+      tags:
+      - teams
+  /api/v1/teams/{id}/members/{user_id}:
+    put:
+      consumes:
+      - application/json
+      description: Owner only. The owner's own role is immutable, so a team always
+        keeps its creator.
+      parameters:
+      - description: Team id
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: Member user id
+        in: path
+        name: user_id
+        required: true
+        type: integer
+      - description: New role
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/httpapi.ChangeRoleRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/domain.TeamMember'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpapi.ErrorBody'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httpapi.ErrorBody'
+        "403":
+          description: The caller is not the owner, or the target is the owner
+          schema:
+            $ref: '#/definitions/httpapi.ErrorBody'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpapi.ErrorBody'
+      security:
+      - BearerAuth: []
+      summary: Change a member's role
+      tags:
+      - teams
+  /api/v1/teams/{id}/stats:
+    get:
+      description: 'Owner and admin only. Produced by a single SQL statement (CTEs,
+        joins, aggregates, date arithmetic) scoped to one team: tasks per status,
+        top-3 assignees by tasks closed in the last 30 days, average closing time
+        and comment counts per task.'
+      parameters:
+      - description: Team id
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/domain.TeamStats'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httpapi.ErrorBody'
+        "403":
+          description: The caller is a plain member
+          schema:
+            $ref: '#/definitions/httpapi.ErrorBody'
+        "404":
+          description: Unknown team, or the caller is not a member
+          schema:
+            $ref: '#/definitions/httpapi.ErrorBody'
+      security:
+      - BearerAuth: []
+      summary: Team analytics report
+      tags:
+      - teams
+  /health:
+    get:
+      description: Reports whether MySQL and Valkey are reachable.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/httpapi.HealthResponse'
+        "503":
+          description: A dependency is unavailable
+          schema:
+            $ref: '#/definitions/httpapi.HealthResponse'
+      summary: Liveness and dependency check
+      tags:
+      - system
+schemes:
+- http
+- https
+securityDefinitions:
+  BearerAuth:
+    description: JWT from /api/v1/login, in the form `Bearer <token>`.
+    in: header
+    name: Authorization
+    type: apiKey
+swagger: "2.0"

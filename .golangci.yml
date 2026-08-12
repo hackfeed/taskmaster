@@ -1,0 +1,91 @@
+version: "2"
+
+run:
+  timeout: 5m
+  tests: true
+
+linters:
+  default: standard
+  enable:
+    - bodyclose
+    - copyloopvar
+    - errorlint
+    - gocritic
+    - gosec
+    - misspell
+    - nilerr
+    - noctx
+    - prealloc
+    - revive
+    - unconvert
+    - wastedassign
+    - whitespace
+
+  settings:
+    errcheck:
+      check-type-assertions: true
+    govet:
+      enable-all: true
+      disable:
+        - shadow
+        - fieldalignment
+    revive:
+      rules:
+        - name: blank-imports
+        - name: context-as-argument
+        - name: context-keys-type
+        - name: error-return
+        - name: error-strings
+        - name: error-naming
+        - name: increment-decrement
+        - name: indent-error-flow
+        - name: range
+        - name: receiver-naming
+        - name: time-naming
+        - name: unexported-return
+        - name: unreachable-code
+        - name: unused-parameter
+        - name: var-declaration
+    gocritic:
+      enabled-tags:
+        - diagnostic
+        - style
+        - performance
+      disabled-checks:
+        # The service returns early from long validation chains; if-else chains
+        # there read better than a switch.
+        - ifElseChain
+        # Config and dependency structs are passed by value on purpose: they are
+        # copied once at startup and stay immutable afterwards.
+        - hugeParam
+    gosec:
+      excludes:
+        # Cache keys are hashed for length, not for security.
+        - G401
+        - G505
+
+  exclusions:
+    generated: lax
+    paths:
+      - docs
+    rules:
+      - path: _test\.go
+        linters:
+          - gosec
+          - prealloc
+      - path: internal/cache/
+        text: "nilerr"
+        linters:
+          - nilerr
+
+formatters:
+  enable:
+    - gofmt
+    - goimports
+  settings:
+    goimports:
+      local-prefixes:
+        - github.com/hackfeed/taskmaster
+  exclusions:
+    paths:
+      - docs
