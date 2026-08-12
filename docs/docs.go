@@ -13,7 +13,7 @@ const docTemplate = `{
             "name": "Taskmaster"
         },
         "license": {
-            "name": "MIT"
+            "name": "GNU General Public License v3.0"
         },
         "version": "{{.Version}}"
     },

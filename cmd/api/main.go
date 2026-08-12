@@ -31,7 +31,7 @@ import (
 //	@description	**Errors.** Every error uses the same envelope: `{"error": {"code": "forbidden", "message": "...", "field": "assignee_id"}}`. Resources of other teams answer `404 not_found` instead of `403`, so their existence cannot be probed.
 
 //	@contact.name	Taskmaster
-//	@license.name	MIT
+//	@license.name	GNU General Public License v3.0
 
 //	@host		localhost:8080
 //	@BasePath	/
