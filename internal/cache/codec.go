@@ -10,10 +10,11 @@ import (
 )
 
 type cachedTaskPage struct {
-	Items  []cachedTask `cbor:"1,keyasint"`
-	Total  int64        `cbor:"2,keyasint"`
-	Limit  int          `cbor:"3,keyasint"`
-	Offset int          `cbor:"4,keyasint"`
+	Items      []cachedTask `cbor:"1,keyasint"`
+	Total      int64        `cbor:"2,keyasint"`
+	Limit      int          `cbor:"3,keyasint"`
+	Offset     int          `cbor:"4,keyasint"`
+	NextCursor string       `cbor:"5,keyasint,omitempty"`
 }
 
 type cachedTask struct {
@@ -53,10 +54,11 @@ func mustDecMode(opts cbor.DecOptions) cbor.DecMode {
 
 func encodeTaskPage(page *domain.TaskPage) ([]byte, error) {
 	stored := cachedTaskPage{
-		Items:  make([]cachedTask, 0, len(page.Items)),
-		Total:  page.Total,
-		Limit:  page.Limit,
-		Offset: page.Offset,
+		Items:      make([]cachedTask, 0, len(page.Items)),
+		Total:      page.Total,
+		Limit:      page.Limit,
+		Offset:     page.Offset,
+		NextCursor: page.NextCursor,
 	}
 	for i := range page.Items {
 		task := &page.Items[i]
@@ -89,10 +91,11 @@ func decodeTaskPage(raw []byte) (*domain.TaskPage, error) {
 	}
 
 	page := &domain.TaskPage{
-		Items:  make([]domain.Task, 0, len(stored.Items)),
-		Total:  stored.Total,
-		Limit:  stored.Limit,
-		Offset: stored.Offset,
+		Items:      make([]domain.Task, 0, len(stored.Items)),
+		Total:      stored.Total,
+		Limit:      stored.Limit,
+		Offset:     stored.Offset,
+		NextCursor: stored.NextCursor,
 	}
 	for i := range stored.Items {
 		task := &stored.Items[i]

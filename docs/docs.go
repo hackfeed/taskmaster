@@ -161,7 +161,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires ` + "`" + `team_id` + "`" + ` and membership in that team. Responses are cached in Valkey for 5 minutes per team and filter combination, and invalidated on any task change in the team.",
+                "description": "Requires ` + "`" + `team_id` + "`" + ` and membership in that team. Responses are cached in Valkey for 5 minutes per team and filter combination, and invalidated on any task change in the team.\n\nTwo paging modes. ` + "`" + `offset` + "`" + ` is the simple one. ` + "`" + `cursor` + "`" + ` is the stable one: pass back the ` + "`" + `next_cursor` + "`" + ` of the previous response and the next page starts right after the last row you saw, so concurrent inserts cannot shift or duplicate rows, and deep pages cost the same as the first one. A cursor is bound to the filter it was issued for; ` + "`" + `offset` + "`" + ` is ignored while it is set.",
                 "produces": [
                     "application/json"
                 ],
@@ -202,8 +202,14 @@ const docTemplate = `{
                     },
                     {
                         "type": "integer",
-                        "description": "Rows to skip",
+                        "description": "Rows to skip, ignored when cursor is set",
                         "name": "offset",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "next_cursor of the previous page",
+                        "name": "cursor",
                         "in": "query"
                     }
                 ],
@@ -340,7 +346,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Only the fields present in the payload are touched; ` + "`" + `assignee_id: null` + "`" + ` unassigns the task.\nRights: owner, admin and the task author may change everything; the assignee may only change the status.\nConcurrency: pass the ` + "`" + `version` + "`" + ` you last read. If the task changed in the meantime the request fails with 409 instead of overwriting the other change. The applied diff is written to the task history in the same transaction.",
+                "description": "Only the fields present in the payload are touched; ` + "`" + `assignee_id: 0` + "`" + ` removes the current assignee.\nRights: owner, admin and the task author may change everything; the assignee may only change the status.\nConcurrency: pass the ` + "`" + `version` + "`" + ` you last read. If the task changed in the meantime the request fails with 409 instead of overwriting the other change. The applied diff is written to the task history in the same transaction.",
                 "consumes": [
                     "application/json"
                 ],
@@ -1142,6 +1148,9 @@ const docTemplate = `{
                 },
                 "limit": {
                     "type": "integer"
+                },
+                "next_cursor": {
+                    "type": "string"
                 },
                 "offset": {
                     "type": "integer"

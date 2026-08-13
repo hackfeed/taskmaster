@@ -98,7 +98,13 @@ func (s *Task) Create(ctx context.Context, userID int64, in CreateTaskInput) (*d
 	return task, nil
 }
 
-func (s *Task) List(ctx context.Context, userID int64, filter domain.TaskFilter) (*domain.TaskPage, error) {
+type ListTasksInput struct {
+	Filter domain.TaskFilter
+	Cursor string
+}
+
+func (s *Task) List(ctx context.Context, userID int64, in ListTasksInput) (*domain.TaskPage, error) {
+	filter := in.Filter
 	if _, err := membership(ctx, s.teams, filter.TeamID, userID); err != nil {
 		return nil, err
 	}
@@ -106,6 +112,15 @@ func (s *Task) List(ctx context.Context, userID int64, filter domain.TaskFilter)
 		return nil, domain.Invalid("status", "must be one of: todo, in_progress, done")
 	}
 	filter.Limit, filter.Offset = NormalizePagination(filter.Limit, filter.Offset)
+
+	if in.Cursor != "" {
+		cursorID, err := DecodeCursor(filter, in.Cursor)
+		if err != nil {
+			return nil, err
+		}
+		filter.Cursor = &cursorID
+		filter.Offset = 0
+	}
 
 	if page, ok := s.cache.Get(ctx, filter); ok {
 		return page, nil
@@ -117,6 +132,10 @@ func (s *Task) List(ctx context.Context, userID int64, filter domain.TaskFilter)
 	}
 
 	page := &domain.TaskPage{Items: items, Total: total, Limit: filter.Limit, Offset: filter.Offset}
+	if len(items) == filter.Limit {
+		page.NextCursor = EncodeCursor(filter, items[len(items)-1].ID)
+	}
+
 	s.cache.Set(ctx, filter, page)
 	return page, nil
 }

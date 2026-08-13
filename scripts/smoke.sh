@@ -122,6 +122,23 @@ check "an unknown status is rejected" 400 GET "/api/v1/tasks?team_id=$TEAM_ID&st
 check "team_id is mandatory" 400 GET "/api/v1/tasks" '' "$OWNER_TOKEN"
 check "outsiders get no team tasks" 404 GET "/api/v1/tasks?team_id=$TEAM_ID" '' "$OUTSIDER_TOKEN"
 
+echo "==> Cursor pagination"
+for i in 1 2 3; do
+    check "seed task $i for paging" 201 POST /api/v1/tasks \
+        "{\"team_id\":$TEAM_ID,\"title\":\"Paged task $i\"}" "$OWNER_TOKEN"
+done
+check "first page of one" 200 GET "/api/v1/tasks?team_id=$TEAM_ID&limit=1" '' "$OWNER_TOKEN"
+FIRST_ID="$(json '.items[0].id')"
+CURSOR="$(json .next_cursor)"
+[[ -n "$CURSOR" && "$CURSOR" != "null" ]] || { echo "  no next_cursor on a full page"; fail=$((fail + 1)); }
+check "second page follows the cursor" 200 GET "/api/v1/tasks?team_id=$TEAM_ID&limit=1&cursor=$CURSOR" '' "$OWNER_TOKEN"
+SECOND_ID="$(json '.items[0].id')"
+[[ "$SECOND_ID" -lt "$FIRST_ID" ]] || { echo "  the cursor did not advance"; fail=$((fail + 1)); }
+check "a cursor from another filter is rejected" 400 GET "/api/v1/tasks?team_id=$TEAM_ID&status=done&limit=1&cursor=$CURSOR" '' "$OWNER_TOKEN"
+check "a malformed cursor is rejected" 400 GET "/api/v1/tasks?team_id=$TEAM_ID&cursor=not-a-cursor" '' "$OWNER_TOKEN"
+check "the last page carries no cursor" 200 GET "/api/v1/tasks?team_id=$TEAM_ID&limit=100" '' "$OWNER_TOKEN"
+[[ "$(json .next_cursor)" == "null" ]] || { echo "  next_cursor on a partial page"; fail=$((fail + 1)); }
+
 echo "==> Editing rules and concurrency"
 check "the assignee may change the status" 200 PUT "/api/v1/tasks/$TASK_ID" \
     "{\"status\":\"in_progress\",\"version\":$VERSION}" "$DEV_TOKEN"
@@ -143,7 +160,7 @@ check "the owner unassigns the task with assignee_id 0" 200 PUT "/api/v1/tasks/$
     '{"assignee_id":0}' "$OWNER_TOKEN"
 [[ "$(json .assignee_id)" == "null" ]] || { echo "  the task is still assigned"; fail=$((fail + 1)); }
 check "the cache reflects the update" 200 GET "/api/v1/tasks?team_id=$TEAM_ID&limit=20&offset=0" '' "$OWNER_TOKEN"
-[[ "$(json '.items[0].status')" == "done" ]] || { echo "  stale cache entry"; fail=$((fail + 1)); }
+[[ "$(json ".items[] | select(.id == $TASK_ID) | .status")" == "done" ]] || { echo "  stale cache entry"; fail=$((fail + 1)); }
 
 echo "==> History and comments"
 check "read the history" 200 GET "/api/v1/tasks/$TASK_ID/history" '' "$DEV_TOKEN"
@@ -158,7 +175,7 @@ check "outsiders get no comments" 404 GET "/api/v1/tasks/$TASK_ID/comments" '' "
 
 echo "==> Analytics"
 check "the owner reads the report" 200 GET "/api/v1/teams/$TEAM_ID/stats" '' "$OWNER_TOKEN"
-[[ "$(json .tasks_total)" == "1" ]] || { echo "  unexpected tasks_total"; fail=$((fail + 1)); }
+[[ "$(json .tasks_total)" == "4" ]] || { echo "  unexpected tasks_total"; fail=$((fail + 1)); }
 [[ "$(json .comments_total)" == "1" ]] || { echo "  unexpected comments_total"; fail=$((fail + 1)); }
 check "a plain member may not read it" 403 GET "/api/v1/teams/$TEAM_ID/stats" '' "$DEV_TOKEN"
 check "outsiders may not read it" 404 GET "/api/v1/teams/$TEAM_ID/stats" '' "$OUTSIDER_TOKEN"

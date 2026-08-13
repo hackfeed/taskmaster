@@ -67,6 +67,7 @@ type ListTasksQuery struct {
 	AssigneeID *int64  `form:"assignee_id"`
 	Limit      *int    `form:"limit"`
 	Offset     *int    `form:"offset"`
+	Cursor     *string `form:"cursor"`
 }
 
 type PaginationQuery struct {

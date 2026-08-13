@@ -53,13 +53,16 @@ func (h *handlers) createTask(c *gin.Context) {
 //
 //	@Summary		List team tasks
 //	@Description	Requires `team_id` and membership in that team. Responses are cached in Valkey for 5 minutes per team and filter combination, and invalidated on any task change in the team.
+//	@Description
+//	@Description	Two paging modes. `offset` is the simple one. `cursor` is the stable one: pass back the `next_cursor` of the previous response and the next page starts right after the last row you saw, so concurrent inserts cannot shift or duplicate rows, and deep pages cost the same as the first one. A cursor is bound to the filter it was issued for; `offset` is ignored while it is set.
 //	@Tags			tasks
 //	@Produce		json
 //	@Param			team_id		query		int		true	"Team id"
 //	@Param			status		query		string	false	"Filter by status"	Enums(todo, in_progress, done)
 //	@Param			assignee_id	query		int		false	"Filter by assignee"
 //	@Param			limit		query		int		false	"Page size, 20 by default, 100 at most"
-//	@Param			offset		query		int		false	"Rows to skip"
+//	@Param			offset		query		int		false	"Rows to skip, ignored when cursor is set"
+//	@Param			cursor		query		string	false	"next_cursor of the previous page"
 //	@Success		200			{object}	domain.TaskPage
 //	@Failure		400			{object}	ErrorBody
 //	@Failure		401			{object}	ErrorBody
@@ -85,7 +88,15 @@ func (h *handlers) listTasks(c *gin.Context) {
 	}
 	filter.Limit, filter.Offset = paginationOf(query.Limit, query.Offset)
 
-	page, err := h.tasks.List(c.Request.Context(), id, filter)
+	cursor := ""
+	if query.Cursor != nil {
+		cursor = *query.Cursor
+	}
+
+	page, err := h.tasks.List(c.Request.Context(), id, service.ListTasksInput{
+		Filter: filter,
+		Cursor: cursor,
+	})
 	if err != nil {
 		abortWithError(c, err)
 		return
@@ -122,7 +133,7 @@ func (h *handlers) getTask(c *gin.Context) {
 // updateTask godoc
 //
 //	@Summary		Update a task
-//	@Description	Only the fields present in the payload are touched; `assignee_id: null` unassigns the task.
+//	@Description	Only the fields present in the payload are touched; `assignee_id: 0` removes the current assignee.
 //	@Description	Rights: owner, admin and the task author may change everything; the assignee may only change the status.
 //	@Description	Concurrency: pass the `version` you last read. If the task changed in the meantime the request fails with 409 instead of overwriting the other change. The applied diff is written to the task history in the same transaction.
 //	@Tags			tasks

@@ -108,9 +108,18 @@ func (r *TaskRepository) List(ctx context.Context, f domain.TaskFilter) ([]domai
 		return nil, 0, mapError(err)
 	}
 
-	query := `SELECT ` + taskColumns + ` FROM tasks` + clause +
-		` ORDER BY id DESC LIMIT ` + strconv.Itoa(f.Limit) + ` OFFSET ` + strconv.Itoa(f.Offset)
-	rows, err := r.db.Conn(ctx).QueryContext(ctx, query, args...)
+	pageClause := clause
+	pageArgs := args
+	position := ` OFFSET ` + strconv.Itoa(f.Offset)
+	if f.Cursor != nil {
+		pageClause += " AND id < ?"
+		pageArgs = append(append([]any{}, args...), *f.Cursor)
+		position = ""
+	}
+
+	query := `SELECT ` + taskColumns + ` FROM tasks` + pageClause +
+		` ORDER BY id DESC LIMIT ` + strconv.Itoa(f.Limit) + position
+	rows, err := r.db.Conn(ctx).QueryContext(ctx, query, pageArgs...)
 	if err != nil {
 		return nil, 0, mapError(err)
 	}

@@ -98,10 +98,11 @@ type TaskComment struct {
 }
 
 type TaskPage struct {
-	Items  []Task `json:"items"`
-	Total  int64  `json:"total"`
-	Limit  int    `json:"limit"`
-	Offset int    `json:"offset"`
+	Items      []Task `json:"items"`
+	Total      int64  `json:"total"`
+	Limit      int    `json:"limit"`
+	Offset     int    `json:"offset"`
+	NextCursor string `json:"next_cursor,omitempty"`
 }
 
 type TaskFilter struct {
@@ -110,4 +111,5 @@ type TaskFilter struct {
 	AssigneeID *int64
 	Limit      int
 	Offset     int
+	Cursor     *int64
 }

@@ -91,9 +91,13 @@ func (c *TaskList) key(f domain.TaskFilter, generation int64) string {
 	if f.AssigneeID != nil {
 		assignee = strconv.FormatInt(*f.AssigneeID, 10)
 	}
+	cursor := ""
+	if f.Cursor != nil {
+		cursor = strconv.FormatInt(*f.Cursor, 10)
+	}
 
-	sum := sha256.Sum256([]byte(fmt.Sprintf("status=%s;assignee=%s;limit=%d;offset=%d",
-		status, assignee, f.Limit, f.Offset)))
+	sum := sha256.Sum256(fmt.Appendf(nil, "status=%s;assignee=%s;limit=%d;offset=%d;cursor=%s",
+		status, assignee, f.Limit, f.Offset, cursor))
 
 	return fmt.Sprintf("tasks:list:%d:g%d:%s", f.TeamID, generation, hex.EncodeToString(sum[:8]))
 }
