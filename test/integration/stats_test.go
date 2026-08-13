@@ -34,7 +34,7 @@ func setup(t *testing.T) *fixture {
 
 	dsn := os.Getenv("TEST_MYSQL_DSN")
 	if dsn == "" {
-		t.Skip("TEST_MYSQL_DSN is not set, skipping the integration test (see make test-integration)")
+		t.Skip("TEST_MYSQL_DSN is not set, skipping the integration test (see task test:integration)")
 	}
 
 	ctx := context.Background()
