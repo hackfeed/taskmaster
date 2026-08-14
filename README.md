@@ -2,197 +2,201 @@
 
 <img src="assets/taskmaster.webp" alt="Taskmaster" width="200"/>
 
-REST API для управления задачами внутри команд: ролевая модель, история изменений,
-кеширование списка задач и SQL-отчёт по команде.
+A REST API for tracking tasks inside teams: roles and permissions, a full change
+history, cached task listings and an analytics report per team.
 
-Тестовое задание на позицию Go-разработчика в «МКК Базис».
-
-**Стек:** Go 1.26, [gin](https://github.com/gin-gonic/gin), MySQL 8.4,
+**Built with:** Go 1.26, [gin](https://github.com/gin-gonic/gin), MySQL 8.4,
 [Valkey](https://valkey.io) 8 ([valkey-go](https://github.com/valkey-io/valkey-go)),
-[golang-migrate](https://github.com/golang-migrate/migrate) для миграций,
-[failsafe-go](https://github.com/failsafe-go/failsafe-go) для circuit breaker и rate limiter,
-[CBOR](https://github.com/fxamacker/cbor) как формат хранения кеша,
-[caarlos0/env](https://github.com/caarlos0/env) для конфигурации,
-[swaggo](https://github.com/swaggo/swag) для генерации OpenAPI,
-Docker Compose, [Task](https://taskfile.dev) и golangci-lint.
+[golang-migrate](https://github.com/golang-migrate/migrate),
+[failsafe-go](https://github.com/failsafe-go/failsafe-go),
+[CBOR](https://github.com/fxamacker/cbor),
+[caarlos0/env](https://github.com/caarlos0/env),
+[swaggo](https://github.com/swaggo/swag),
+Docker Compose, [Task](https://taskfile.dev) and golangci-lint.
 
 ---
 
-## Быстрый старт
+## Quick start
 
 ```bash
 cp .env.example .env
-# JWT_SECRET — единственная обязательная переменная
+# JWT_SECRET is the only variable you must set
 sed -i '' "s/^JWT_SECRET=.*/JWT_SECRET=$(openssl rand -hex 32)/" .env   # macOS
 # sed -i "s/^JWT_SECRET=.*/JWT_SECRET=$(openssl rand -hex 32)/" .env    # Linux
 
-task up            # docker compose up -d --build: mysql + valkey + migrate + api
+task up            # starts mysql, valkey, the migration step and the API
 curl localhost:8080/health
 ```
 
-`task up` поднимает MySQL и Valkey, прогоняет миграции одноразовым сервисом
-`migrate` и только после его успешного завершения стартует API — сервис сам
-миграции не применяет (см. [Миграции](#миграции)).
+`task up` starts MySQL and Valkey, runs the migrations in a one-shot container,
+and only then starts the API.
 
 - API: <http://localhost:8080>
-- Swagger UI: <http://localhost:8080/swagger/index.html> (или `/docs` — редирект туда же)
-- Сгенерированная спека: <http://localhost:8080/swagger/doc.json>
+- Swagger UI: <http://localhost:8080/swagger/index.html> (`/docs` redirects there)
+- Generated spec: <http://localhost:8080/swagger/doc.json>
 
-Полный сценарий использования (59 проверок, включая все запреты доступа):
+To walk through the whole API against the running stack:
 
 ```bash
-task smoke     # ./scripts/smoke.sh
+task smoke     # 59 checks, including every rejection case
 ```
 
-### Команды Task
+### Task commands
 
-`task` ставится как `brew install go-task` или `go install github.com/go-task/task/v3/cmd/task@latest`.
-`task --list` покажет всё; основное:
+Install Task with `brew install go-task` or
+`go install github.com/go-task/task/v3/cmd/task@latest`. Run `task --list` to see
+everything; the ones you need most:
 
-| Команда | Что делает |
+| Command | What it does |
 | --- | --- |
-| `task up` / `task down` | поднять / остановить весь стек |
-| `task clean` | остановить и удалить том MySQL |
-| `task logs` | логи API |
-| `task run` | запустить сервис на хосте против контейнерных зависимостей |
-| `task lint` / `task lint:fix` | golangci-lint |
-| `task docs` | пересобрать OpenAPI из аннотаций swaggo |
-| `task migrate:create -- <name>` | создать пару файлов миграции |
-| `task migrate:up` / `task migrate:down` / `task migrate:version` | накатить / откатить / посмотреть версию схемы |
-| `task test` | юнит-тесты (`-race`), без внешних зависимостей |
-| `task test:integration` | интеграционный тест SQL-отчёта на реальной MySQL |
-| `task test:all` | всё вместе |
-| `task check` | формат, `go vet`, линтер, генерация доков и все тесты |
+| `task up` / `task down` | start / stop the whole stack |
+| `task clean` | stop everything and delete the MySQL volume |
+| `task logs` | follow the API logs |
+| `task run` | run the service on your machine against the containers |
+| `task lint` / `task lint:fix` | run golangci-lint |
+| `task docs` | regenerate the OpenAPI spec from the code |
+| `task migrate:create -- <name>` | create a new migration pair |
+| `task migrate:up` / `task migrate:down` / `task migrate:version` | apply / roll back / show the schema version |
+| `task test` | unit tests, no external services needed |
+| `task test:integration` | integration test for the report, against a real MySQL |
+| `task test:all` | both test suites |
+| `task check` | format, vet, lint, regenerate docs and run all tests |
 
 ---
 
-## Конфигурация
+## Configuration
 
-Хардкода нет: конфигурация разбирается из окружения через `caarlos0/env` —
-структуры с тегами `env` / `envDefault` и префиксами по секциям
-([internal/config/config.go](internal/config/config.go)), пример — в [.env.example](.env.example).
-`JWT_SECRET` помечен как `required,notEmpty`, поэтому сервис не стартует с пустым
-секретом вместо того, чтобы молча взять небезопасное значение по умолчанию.
+Everything is read from environment variables into tagged structs
+([internal/config/config.go](internal/config/config.go)); see
+[.env.example](.env.example) for a full file. `JWT_SECRET` is required, so the
+service stops at startup instead of running with an insecure default.
 
-| Переменная | По умолчанию | Назначение |
+| Variable | Default | Meaning |
 | --- | --- | --- |
-| `JWT_SECRET` | — (**обязательна**) | ключ подписи HS256 |
-| `JWT_TTL` | `24h` | срок жизни токена |
-| `HTTP_ADDR` | `:8080` | адрес HTTP-сервера |
-| `HTTP_READ_TIMEOUT` / `HTTP_WRITE_TIMEOUT` / `HTTP_SHUTDOWN_TIMEOUT` | `15s` / `30s` / `10s` | таймауты |
-| `GIN_MODE` | `release` | режим gin (`debug` для локальной отладки) |
-| `MYSQL_HOST` / `MYSQL_PORT` | `localhost` / `3306` | адрес MySQL |
-| `MYSQL_USER` / `MYSQL_PASSWORD` / `MYSQL_DATABASE` | `tasks` | доступ к БД |
-| `MYSQL_MAX_OPEN_CONNS` / `MYSQL_MAX_IDLE_CONNS` / `MYSQL_CONN_MAX_LIFETIME` | `25` / `25` / `5m` | пул соединений |
-| `VALKEY_HOST` / `VALKEY_PORT` / `VALKEY_DB` | `localhost` / `6379` / `0` | адрес Valkey |
-| `VALKEY_USERNAME` / `VALKEY_PASSWORD` | пусто | аутентификация Valkey |
-| `CACHE_TASKS_TTL` | `5m` | TTL кеша списка задач |
-| `RATE_LIMIT_ENABLED` / `RATE_LIMIT_REQUESTS` / `RATE_LIMIT_WINDOW` | `true` / `120` / `1m` | ограничение частоты запросов |
-| `LOG_LEVEL` | `info` | уровень структурированных логов |
+| `JWT_SECRET` | — (**required**) | HS256 signing key |
+| `JWT_TTL` | `24h` | how long a token stays valid |
+| `HTTP_ADDR` | `:8080` | listen address |
+| `HTTP_READ_TIMEOUT` / `HTTP_WRITE_TIMEOUT` / `HTTP_SHUTDOWN_TIMEOUT` | `15s` / `30s` / `10s` | server timeouts |
+| `GIN_MODE` | `release` | gin mode, use `debug` while developing |
+| `MYSQL_HOST` / `MYSQL_PORT` | `localhost` / `3306` | database address |
+| `MYSQL_USER` / `MYSQL_PASSWORD` / `MYSQL_DATABASE` | `tasks` | database credentials |
+| `MYSQL_MAX_OPEN_CONNS` / `MYSQL_MAX_IDLE_CONNS` / `MYSQL_CONN_MAX_LIFETIME` | `25` / `25` / `5m` | connection pool |
+| `VALKEY_HOST` / `VALKEY_PORT` / `VALKEY_DB` | `localhost` / `6379` / `0` | cache address |
+| `VALKEY_USERNAME` / `VALKEY_PASSWORD` | empty | cache credentials |
+| `CACHE_TASKS_TTL` | `5m` | how long a cached task page lives |
+| `RATE_LIMIT_ENABLED` / `RATE_LIMIT_REQUESTS` / `RATE_LIMIT_WINDOW` | `true` / `120` / `1m` | request throttling |
+| `LOG_LEVEL` | `info` | log level |
 
 ---
 
-## Структура проекта
+## Project layout
 
 ```
-cmd/api            точка входа: конфиг, зависимости, graceful shutdown, общие аннотации swaggo
-internal/domain    сущности, роли, статусы, ошибки — без зависимостей
-internal/service   бизнес-логика: права доступа, жизненный цикл задачи, история
-internal/storage   репозитории MySQL, транзакции, единый SQL-запрос отчёта
-internal/cache     Valkey: кеш списка задач, rate limiter, circuit breaker
-internal/httpapi   gin: роутер, middleware, хендлеры с аннотациями swaggo, формат ошибок
-internal/auth      JWT и bcrypt
-migrations         SQL-миграции golang-migrate (up/down), применяются отдельным шагом
-docs               сгенерированная swaggo спека (docs.go, swagger.json, swagger.yaml)
-test/integration   интеграционный тест SQL-отчёта
+cmd/api            startup: config, wiring, graceful shutdown, API-wide swagger annotations
+internal/domain    entities, roles, statuses and errors, with no dependencies
+internal/service   business rules: permissions, task lifecycle, history
+internal/storage   MySQL repositories, transactions, the report query
+internal/cache     Valkey client, task cache, rate limiter, circuit breaker
+internal/httpapi   gin router, middleware, handlers, error format
+internal/auth      JWT and password hashing
+migrations         SQL migration files
+docs               generated OpenAPI spec
+test/integration   integration test for the report
 ```
 
-Права доступа живут в сервисном слое ([internal/service/access.go](internal/service/access.go)),
-хендлеры их не дублируют, репозитории о них не знают. Хендлер только разбирает запрос,
-зовёт сервис и отдаёт результат: маппинг доменных ошибок в HTTP-коды — одно место
+Permissions live in the service layer
+([internal/service/access.go](internal/service/access.go)) — handlers do not
+repeat them and repositories know nothing about them. A handler reads the
+request, calls a service and writes the result; domain errors are translated to
+HTTP codes in a single place
 ([internal/httpapi/response.go](internal/httpapi/response.go)).
 
 ---
 
-## Модель доступа
+## Who can do what
 
-| Роль | Возможности |
+| Role | Can |
 | --- | --- |
-| `owner` (создатель) | всё внутри своей команды: приглашать, менять роли, редактировать любые задачи, смотреть аналитику |
-| `admin` | приглашать участников, редактировать любые задачи, смотреть аналитику; не может изменить роль создателя |
-| `member` | видит команду, её задачи, историю и комментарии; создаёт задачи; редактирует только свои (как автор — полностью, как исполнитель — только статус) |
+| `owner` (creator) | anything inside their team: invite people, change roles, edit any task, read analytics |
+| `admin` | invite people, edit any task, read analytics; cannot change the owner's role |
+| `member` | see the team, its tasks, history and comments; create tasks; edit only their own ones |
 
-Правила редактирования задачи ([internal/service/task.go](internal/service/task.go)):
+Task editing in detail:
 
-- автор задачи, `owner`, `admin` — меняют название, описание, статус, исполнителя;
-- исполнитель — только статус (переназначить задачу на другого он не может);
-- остальные участники команды — `403`;
-- исполнителем можно назначить только участника той же команды.
+- the task author, an `admin` and the `owner` can change title, description,
+  status and assignee;
+- the assignee can only change the status — they cannot hand the task to someone
+  else;
+- any other member gets `403`;
+- a task can only be assigned to a member of the same team.
 
-**Изоляция команд.** Чужие команды, задачи, история, комментарии и аналитика отдают
-`404 not_found`, а не `403`: так по коду ответа нельзя проверить существование
-чужого ресурса. `403` возвращается только внутри своей команды — когда прав не хватает.
-`GET /api/v1/tasks` требует `team_id` и проверку членства.
+**Teams are isolated.** Teams, tasks, history, comments and analytics that belong
+to someone else answer `404 not_found` rather than `403`, so you cannot use the
+status code to find out whether a resource exists. `403` only shows up inside
+your own team, when your role is not enough. Listing tasks requires `team_id`
+and membership in that team.
 
 ---
 
-## Надёжность
+## How it works
 
-**Транзакции.** Создание команды вместе с membership создателя, создание задачи вместе
-с первой записью истории, обновление задачи вместе с диффом истории — атомарны.
-Транзакция передаётся через `context`, поэтому сервис комбинирует несколько
-репозиториев в одну единицу работы, а репозитории остаются простыми
+**Transactions.** Creating a team together with its owner membership, and
+creating or updating a task together with its history entry, happen atomically.
+The transaction travels in the `context`, so a service can combine several
+repositories into one unit of work while the repositories stay simple
 ([internal/storage/mysql/db.go](internal/storage/mysql/db.go)).
 
-**Конкурентные обновления.** У задачи есть `version`. При обновлении строка читается
-через `SELECT ... FOR UPDATE` (история всегда строится от актуального состояния), а
-`UPDATE ... WHERE id = ? AND version = ?` увеличивает версию. Если между чтением и
-записью прошёл чужой коммит — `409 version_conflict` вместо потерянного изменения.
-Клиент может передать `version` в теле запроса и получить конфликт ещё раньше:
+**Concurrent updates.** Every task has a `version`. An update reads the row with
+`SELECT ... FOR UPDATE`, so the history is always built from the committed state,
+and writes it with `UPDATE ... WHERE id = ? AND version = ?`. If somebody else
+committed in between, the request fails instead of silently overwriting their
+change. Clients can also send the `version` they last read and get the conflict
+earlier:
 
 ```json
 {"error": {"code": "version_conflict", "message": "task was modified by someone else, reload it and retry"}}
 ```
 
-**Кеш.** Список задач кешируется в Valkey на 5 минут; ключ включает команду и все
-фильтры (`status`, `assignee_id`, `limit`, `offset`, `cursor`). Инвалидация — через счётчик
-поколения команды `tasks:gen:{team_id}`, который входит в ключ: одна операция `INCR`
-после любого изменения задач разом обесценивает все страницы команды, без `SCAN` по
-ключам.
+**Cache.** Task pages are cached in Valkey for 5 minutes. The key covers the team
+and every filter (`status`, `assignee_id`, `limit`, `offset`, `cursor`). To drop
+them, the service bumps a per-team counter, `tasks:gen:{team_id}`, which is part
+of every key — one `INCR` after any task change retires all of that team's pages
+at once, with no key scanning.
 
-Хранится не JSON, а CBOR ([internal/cache/codec.go](internal/cache/codec.go)):
-имена полей заменены целочисленными ключами (`keyasint`), время — unix-микросекундами.
-На странице из 20 задач это **1760 байт против 5161** в JSON, то есть −66% памяти
-Valkey и трафика к нему. Формат хранения описан отдельной структурой, а не тегами на
-доменной модели: переименование поля или JSON-ключа не должно менять раскодирование
-уже лежащих в кеше записей. Номера ключей — append-only.
+Pages are stored as CBOR instead of JSON
+([internal/cache/codec.go](internal/cache/codec.go)): field names become small
+integers and timestamps become unix microseconds. A page of 20 tasks takes
+**1760 bytes instead of 5161**, so about 66% less memory and traffic. The storage
+format is a separate struct rather than tags on the domain model, so renaming a
+field cannot change how already cached entries are decoded.
 
-**Отказоустойчивость.** Вызовы Valkey обёрнуты в circuit breaker из
-[failsafe-go](https://github.com/failsafe-go/failsafe-go): 5 подряд ошибок открывают
-цепь на 15 секунд, дальше пропускается пробный запрос. Промах кеша ошибкой не
-считается и цепь не открывает. Кеш — оптимизация, а не зависимость: при недоступности
-Valkey запрос просто идёт в MySQL, а открытая цепь избавляет от ожидания таймаутов.
+**When Valkey is down.** Cache calls go through a failsafe-go circuit breaker:
+after 5 failures in a row it opens for 15 seconds, then lets a single probe
+through. A cache miss is a normal answer and does not count as a failure. The
+cache is an optimization, never a dependency — requests simply fall through to
+MySQL, and an open circuit saves them from waiting on timeouts.
 
-**Rate limiting.** Тоже failsafe-go (`ratelimiter`, bursty): по лимитеру на ключ —
-на пользователя для авторизованных ручек и на IP для публичных, с ленивой чисткой
-неактивных ключей. Лимитер внутрипроцессный: при нескольких репликах бюджет
-умножается на их число — это плата за то, что на каждый запрос больше не ходим в
-Valkey. Для общего на кластер бюджета нужен разделяемый счётчик.
+**Throttling.** Also failsafe-go, one bursty limiter per key: per user for
+authenticated endpoints, per IP for the public ones, with idle keys swept out
+periodically. The limiter lives in the process, so running several replicas
+multiplies the budget by their number. That is the trade-off for not paying a
+Valkey round trip on every request; a cluster-wide budget would need a shared
+counter.
 
-**Пагинация.** Поддерживаются оба режима. `limit`/`offset` — как в примере из ТЗ,
-плюс `total` в ответе. Рядом с ними ответ содержит `next_cursor`: передав его
-обратно в `?cursor=`, клиент получает следующую страницу через
-`WHERE id < ? ORDER BY id DESC LIMIT ?` — по индексу `(team_id, id)`, без `OFFSET`.
-Разница видна на двух вещах: глубокая страница стоит столько же, сколько первая
-(MySQL не перелистывает пропускаемые строки), и параллельные вставки не сдвигают
-окно, поэтому строки не задваиваются и не теряются между страницами.
+**Paging.** Both modes work. `limit` / `offset` is the simple one and the
+response includes `total`. Every response also carries `next_cursor`: send it
+back as `?cursor=` and the next page comes from
+`WHERE id < ? ORDER BY id DESC LIMIT ?`, which uses the `(team_id, id)` index and
+skips `OFFSET` entirely. Two things get better — a deep page costs the same as
+the first one, and rows inserted meanwhile cannot shift the window, so nothing is
+duplicated or missed between pages.
 
-Курсор — base64url от `id` последней строки и отпечатка фильтра
-([internal/service/cursor.go](internal/service/cursor.go)): курсор, выданный для
-одной команды или одного набора фильтров, нельзя применить к другому — придёт
-`400 invalid_request` вместо тихо неправильной выборки. Размер страницы менять
-можно, он в отпечаток не входит. `next_cursor` не отдаётся на неполной странице,
-то есть его отсутствие означает конец списка.
+A cursor is the base64url of the last row's id plus a fingerprint of the filter
+([internal/service/cursor.go](internal/service/cursor.go)). A cursor issued for
+one team or filter cannot be replayed against another one — you get `400` instead
+of a quietly wrong page. Page size is not part of the fingerprint, so you may
+change `limit` while paging. A partial page carries no `next_cursor`, so its
+absence means you have reached the end.
 
 ```bash
 curl -s "$BASE/api/v1/tasks?team_id=$TEAM&limit=20" -H "Authorization: Bearer $TOKEN"
@@ -202,20 +206,20 @@ curl -s "$BASE/api/v1/tasks?team_id=$TEAM&limit=20&cursor=MTE4LjNmYTkxYzdk" -H "
 
 ---
 
-## SQL-отчёт
+## The report
 
-`GET /api/v1/teams/{id}/stats` — один запрос, один round-trip, без N+1
-([internal/storage/mysql/stats.go](internal/storage/mysql/stats.go)).
+`GET /api/v1/teams/{id}/stats` answers with one SQL statement and one round trip,
+with no N+1 ([internal/storage/mysql/stats.go](internal/storage/mysql/stats.go)).
+Only the team `owner` and `admin` may read it.
 
-Метрики: задачи по статусам, топ-3 исполнителя по закрытым задачам за 30 дней,
-среднее время закрытия, количество комментариев по задачам команды.
+It returns tasks per status, the top 3 assignees by tasks closed in the last 30
+days, the average time to close, and comment counts per task.
 
-Запрос построен на CTE: `team_tasks` один раз ограничивает выборку одной командой,
-все остальные метрики считаются от неё, поэтому фильтр по `team_id` невозможно
-потерять в одной из веток. Внутри — `JOIN` с `users`, `GROUP BY`, агрегаты
-(`COUNT`, `AVG`), работа с датами (`TIMESTAMPDIFF`, `NOW() - INTERVAL 30 DAY`) и
-`JSON_ARRAYAGG` для сборки нескольких наборов строк в одну строку ответа.
-Доступ — только `owner` и `admin` команды.
+The query is built from CTEs: `team_tasks` narrows everything down to a single
+team once, and every metric is derived from it, so no branch can forget the
+`team_id` filter. Inside there are joins with `users`, `GROUP BY`, aggregates
+(`COUNT`, `AVG`), date arithmetic (`TIMESTAMPDIFF`, `NOW() - INTERVAL 30 DAY`) and
+`JSON_ARRAYAGG` to fold several result sets into one row.
 
 ```json
 {
@@ -233,170 +237,170 @@ curl -s "$BASE/api/v1/tasks?team_id=$TEAM&limit=20&cursor=MTE4LjNmYTkxYzdk" -H "
 
 ---
 
-## Эндпоинты
+## Endpoints
 
-| Метод | Путь | Описание |
+| Method | Path | Description |
 | --- | --- | --- |
-| `POST` | `/api/v1/register` | регистрация |
-| `POST` | `/api/v1/login` | аутентификация, выдача JWT |
-| `GET` | `/api/v1/me` | текущий пользователь |
-| `POST` | `/api/v1/teams` | создать команду (текущий пользователь — создатель) |
-| `GET` | `/api/v1/teams` | команды текущего пользователя |
-| `GET` | `/api/v1/teams/{id}` | одна команда |
-| `GET` | `/api/v1/teams/{id}/members` | участники команды |
-| `POST` | `/api/v1/teams/{id}/invite` | добавить пользователя (owner / admin) |
-| `PUT` | `/api/v1/teams/{id}/members/{user_id}` | изменить роль участника (owner) |
-| `GET` | `/api/v1/teams/{id}/stats` | SQL-отчёт по команде (owner / admin) |
-| `POST` | `/api/v1/tasks` | создать задачу |
-| `GET` | `/api/v1/tasks?team_id=&status=&assignee_id=&limit=&offset=&cursor=` | список задач с фильтрами |
-| `GET` | `/api/v1/tasks/{id}` | одна задача |
-| `PUT` | `/api/v1/tasks/{id}` | обновить задачу (права + история) |
-| `GET` | `/api/v1/tasks/{id}/history` | история изменений |
-| `POST` | `/api/v1/tasks/{id}/comments` | добавить комментарий |
-| `GET` | `/api/v1/tasks/{id}/comments` | комментарии задачи |
-| `GET` | `/health` | проверка сервиса и его зависимостей |
+| `POST` | `/api/v1/register` | create an account |
+| `POST` | `/api/v1/login` | log in, get a JWT |
+| `GET` | `/api/v1/me` | current user |
+| `POST` | `/api/v1/teams` | create a team, you become its owner |
+| `GET` | `/api/v1/teams` | teams you belong to |
+| `GET` | `/api/v1/teams/{id}` | one team |
+| `GET` | `/api/v1/teams/{id}/members` | team members |
+| `POST` | `/api/v1/teams/{id}/invite` | add a user (owner / admin) |
+| `PUT` | `/api/v1/teams/{id}/members/{user_id}` | change a member's role (owner) |
+| `GET` | `/api/v1/teams/{id}/stats` | analytics report (owner / admin) |
+| `POST` | `/api/v1/tasks` | create a task |
+| `GET` | `/api/v1/tasks?team_id=&status=&assignee_id=&limit=&offset=&cursor=` | list tasks |
+| `GET` | `/api/v1/tasks/{id}` | one task |
+| `PUT` | `/api/v1/tasks/{id}` | update a task |
+| `GET` | `/api/v1/tasks/{id}/history` | change history |
+| `POST` | `/api/v1/tasks/{id}/comments` | add a comment |
+| `GET` | `/api/v1/tasks/{id}/comments` | list comments |
+| `GET` | `/health` | service and dependency check |
 
-Ошибки везде одного формата, `field` присутствует у ошибок валидации:
+Errors always look the same, with `field` present on validation errors:
 
 ```json
 {"error": {"code": "invalid_request", "message": "is required", "field": "title"}}
 ```
 
-Коды: `invalid_request` (400), `unauthorized` (401), `forbidden` (403), `not_found` (404),
-`already_exists` / `version_conflict` (409), `rate_limited` (429), `internal_error` (500).
+Codes: `invalid_request` (400), `unauthorized` (401), `forbidden` (403),
+`not_found` (404), `already_exists` and `version_conflict` (409),
+`rate_limited` (429), `internal_error` (500).
 
 ---
 
-## Документация
-
-Спека не пишется руками: она генерируется swaggo из аннотаций над хендлерами
-([internal/httpapi](internal/httpapi)) и общего блока в
-[cmd/api/main.go](cmd/api/main.go). Результат лежит в [docs/](docs/) и вкомпилирован
-в бинарь, Swagger UI отдаётся через `gin-swagger` на `/swagger/index.html`.
-
-```bash
-task docs   # go tool swag fmt + go tool swag init
-```
-
-`swag` подключён как go tool (директива `tool` в `go.mod`), поэтому отдельная
-установка CLI не нужна. Сгенерированные файлы закоммичены, чтобы сборка Docker-образа
-и `go build` не требовали генерации.
-
----
-
-## Примеры запросов
+## Examples
 
 ```bash
 BASE=http://localhost:8080
 
-# Регистрация и вход
+# Sign up and log in
 curl -sX POST $BASE/api/v1/register -H 'Content-Type: application/json' \
   -d '{"email":"owner@example.com","name":"Olivia","password":"super-secret"}'
 
 TOKEN=$(curl -sX POST $BASE/api/v1/login -H 'Content-Type: application/json' \
   -d '{"email":"owner@example.com","password":"super-secret"}' | jq -r .token)
 
-# Команда и приглашение
+# Create a team and invite somebody
 TEAM=$(curl -sX POST $BASE/api/v1/teams -H "Authorization: Bearer $TOKEN" \
   -H 'Content-Type: application/json' -d '{"name":"Platform"}' | jq -r .id)
 
 curl -sX POST $BASE/api/v1/teams/$TEAM/invite -H "Authorization: Bearer $TOKEN" \
   -H 'Content-Type: application/json' -d '{"email":"dev@example.com","role":"member"}'
 
-# Задача
+# Create a task
 TASK=$(curl -sX POST $BASE/api/v1/tasks -H "Authorization: Bearer $TOKEN" \
   -H 'Content-Type: application/json' \
   -d "{\"team_id\":$TEAM,\"title\":\"Ship the report\",\"description\":\"SQL analytics\"}" | jq -r .id)
 
-# Список с фильтрами и пагинацией (кешируется на 5 минут)
+# List with filters and paging, cached for 5 minutes
 curl -s "$BASE/api/v1/tasks?team_id=$TEAM&status=todo&limit=20&offset=0" \
   -H "Authorization: Bearer $TOKEN"
 
-# Обновление с защитой от конкурентной записи
+# Update, guarded against a concurrent write
 curl -sX PUT $BASE/api/v1/tasks/$TASK -H "Authorization: Bearer $TOKEN" \
   -H 'Content-Type: application/json' -d '{"status":"done","version":1}'
 
-# История, комментарии, аналитика
+# History, comments, analytics
 curl -s $BASE/api/v1/tasks/$TASK/history  -H "Authorization: Bearer $TOKEN"
 curl -sX POST $BASE/api/v1/tasks/$TASK/comments -H "Authorization: Bearer $TOKEN" \
   -H 'Content-Type: application/json' -d '{"content":"Deployed to staging"}'
 curl -s $BASE/api/v1/teams/$TEAM/stats -H "Authorization: Bearer $TOKEN"
 ```
 
-В `PUT /api/v1/tasks/{id}` меняются только переданные поля: `nil` (поле отсутствует
-или `null`) означает «не трогать». Исполнитель — единственное поле с тремя
-состояниями, поэтому снятие исполнителя выражается явным значением
-`"assignee_id": 0`, а не отдельной обёрткой над каждым полем запроса.
+An update only touches the fields you send; a missing or `null` field is left
+alone. The assignee is the one field with three possible meanings, so removing it
+is spelled out as `"assignee_id": 0`.
 
 ---
 
-## Миграции
+## Migrations
 
-Миграции — [golang-migrate](https://github.com/golang-migrate/migrate), файлы в
-[migrations/](migrations/) в формате `{timestamp}_{name}.{up|down}.sql`. Версия —
-таймстемп, поэтому две ветки, добавившие миграцию в один день, не подерутся за
-один и тот же порядковый номер.
+Migrations are plain SQL files in [migrations/](migrations/), named
+`{timestamp}_{name}.{up|down}.sql` and applied by golang-migrate. The version is
+a timestamp, so two branches adding a migration on the same day cannot claim the
+same number.
 
 ```bash
-task migrate:create -- add_task_labels   # создаст пару up/down файлов
-task migrate:up                          # накатить
-task migrate:down                        # откатить последнюю
-task migrate:version                     # текущая версия схемы
+task migrate:create -- add_task_labels   # writes an up/down pair
+task migrate:up                          # apply
+task migrate:down                        # roll the last one back
+task migrate:version                     # show the current version
 ```
 
-CLI берётся через `go run ...@v4.19.1` с версией, зафиксированной в
-[Taskfile.yml](Taskfile.yml) рядом с версией образа в compose: как tool-директива
-в `go.mod` он притащил бы в `go.sum` драйверы всех поддерживаемых баз
-(postgres, mongo, aws, azure) — это 2300 строк против 217.
+**The service never migrates by itself.** In Docker Compose that is a separate
+one-shot `migrate` container, and the API waits for it through
+`depends_on: condition: service_completed_successfully`. At startup the service
+only reads `schema_migrations` and refuses to run against a database that has not
+been migrated, or one left in a dirty state — a clear message instead of
+`table doesn't exist` on the first request. The test database is prepared from
+the same files by `task test:db`.
 
-**Сервис миграции не применяет.** В Docker Compose это отдельный одноразовый
-сервис `migrate` (образ `migrate/migrate`), а `api` ждёт его через
-`depends_on: condition: service_completed_successfully`. На старте сервис только
-читает `schema_migrations` и отказывается работать на непромигрированной или
-«грязной» схеме — понятная ошибка вместо `table doesn't exist` на первом запросе.
-Тестовая база готовится теми же файлами (`task test:db`).
+The CLI is pulled in with `go run ...@v4.19.1`, pinned in
+[Taskfile.yml](Taskfile.yml) next to the image version used in Compose. As a tool
+directive in `go.mod` it would drag drivers for every database it supports
+(postgres, mongo, aws, azure) into `go.sum`: 2300 lines instead of 217.
 
-Схема: `users`, `teams`, `team_members` (PK `team_id + user_id`), `tasks`,
-`task_history`, `task_comments` — с внешними ключами и индексами под фильтры
-списка задач и под отчёт.
+Tables: `users`, `teams`, `team_members` (primary key `team_id + user_id`),
+`tasks`, `task_history`, `task_comments`, with foreign keys and indexes for the
+listing filters and the report.
 
 ---
 
-## Тесты
+## API documentation
+
+The spec is generated by swaggo from annotations above the handlers
+([internal/httpapi](internal/httpapi)) and one block in
+[cmd/api/main.go](cmd/api/main.go) — nothing is written by hand. The result lives
+in [docs/](docs/), is compiled into the binary, and `gin-swagger` serves the UI at
+`/swagger/index.html`.
 
 ```bash
-task test               # юнит-тесты: правила доступа, редактирование, конкурентность
-task test:integration   # интеграционный тест SQL-отчёта (поднимает MySQL в Docker)
-task smoke              # сквозной сценарий по запущенному стеку
+task docs
 ```
 
-- **Обязательный интеграционный тест** — [test/integration/stats_test.go](test/integration/stats_test.go):
-  на реальной MySQL сеется детерминированный набор данных (две команды, задачи с
-  явными `created_at` / `closed_at`, в том числе закрытая 40 дней назад), после чего
-  проверяются все метрики отчёта, отсутствие утечки данных соседней команды, права
-  доступа (`owner`/`admin` — ок, `member` — 403, чужой — 404) и поведение на пустой
-  команде. Без `TEST_MYSQL_DSN` тест пропускается, поэтому `go test ./...` зелёный
-  и без базы.
-- **Юнит-тесты бизнес-логики** — [internal/service](internal/service): матрица прав по
-  ролям, запрет переименования и переназначения для исполнителя, маскировка чужих
-  задач под `404`, установка и сброс `closed_at`, конфликт версий при гонке.
-- **Сквозной сценарий** — [scripts/smoke.sh](scripts/smoke.sh): 59 проверок на живом
-  стеке, включая все 400/401/403/404/409 и проход по страницам курсором.
-
-Линтер — golangci-lint v2, конфигурация в [.golangci.yml](.golangci.yml): стандартный
-набор плюс `errorlint`, `gocritic`, `gosec`, `revive`, `bodyclose`, `noctx`, `nilerr`
-и другие; форматирование — `gofmt` + `goimports` с локальным префиксом. Отключены
-только `shadow` (флагует идиоматичный `if err := f(); err != nil`) и `hugeParam`
-(конфиги передаются по значению осознанно) — с комментариями в конфиге.
+`swag` is wired in as a Go tool, so there is no separate CLI to install. The
+generated files are committed, which keeps `go build` and the Docker build from
+needing the generator.
 
 ---
 
-## Дополнительно к обязательной части
+## Tests and CI
 
-- юнит-тесты на бизнес-логику прав доступа;
-- ограничение частоты запросов (failsafe-go, по пользователю или IP);
-- circuit breaker вокруг Valkey (failsafe-go);
-- структурированные логи (`log/slog`, JSON) со сквозным `X-Request-Id`;
-- graceful shutdown, healthcheck зависимостей, непривилегированный пользователь в образе;
+```bash
+task test               # unit tests
+task test:integration   # report test against MySQL in Docker
+task smoke              # end-to-end run against a live stack
+```
 
-- курсорная пагинация списка задач (см. ниже).
+- **Unit tests** — [internal/service](internal/service): the permission matrix per
+  role, the assignee being unable to rename or reassign a task, other teams'
+  tasks looking like `404`, `closed_at` being set and cleared, version conflicts
+  under a race, and cursor encoding.
+- **Integration test** — [test/integration/stats_test.go](test/integration/stats_test.go):
+  seeds a fixed dataset in a real MySQL (two teams, tasks with explicit
+  `created_at` / `closed_at`, one of them closed 40 days ago) and checks every
+  metric of the report, that the neighbouring team's data never leaks in, who may
+  read it (`owner` and `admin` yes, `member` 403, outsider 404), and what an empty
+  team returns. Without `TEST_MYSQL_DSN` it skips itself, so `go test ./...` stays
+  green without a database.
+- **Smoke script** — [scripts/smoke.sh](scripts/smoke.sh): 59 checks against a
+  running stack, including every 400/401/403/404/409 and a walk through pages with
+  a cursor.
+
+Linting is golangci-lint v2, configured in [.golangci.yml](.golangci.yml): the
+standard set plus `errorlint`, `gocritic`, `gosec`, `revive`, `bodyclose`,
+`noctx`, `nilerr` and a few more, with `gofmt` and `goimports` as formatters. Only
+`shadow` and `hugeParam` are turned off, both with a comment saying why.
+
+[GitHub Actions](.github/workflows/ci.yml) runs the build, the unit tests and the
+linter on every push and pull request.
+
+---
+
+## License
+
+[GNU General Public License v3.0](LICENSE)
